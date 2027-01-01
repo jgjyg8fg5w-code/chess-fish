@@ -6,8 +6,8 @@ import type { Ctx } from './types'
 
 export const LEVELS = ['Tiny', 'Gentle', 'Club', 'Full']
 /** How much a level trusts first impressions over calculation, and its misjudgement in centipawns. */
-const HASTE = [0.7, 0.5, 0.3, 0]
-const BLUR = [330, 150, 65, 0]
+const HASTE = [0.8, 0.6, 0.3, 0]
+const BLUR = [480, 230, 75, 0]
 const ELO = [undefined, 1320, 1700, undefined]
 
 /** A number from 0 to 1 that is always the same for the same text. */

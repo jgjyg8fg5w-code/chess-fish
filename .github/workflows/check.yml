@@ -28,10 +28,10 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { level: [0, 1, 2], bot: [berserk, tricky] }
+      matrix: { player: [worst, pacifist, drunk, greedy, mirror@0, draw@0, premove@0, berserk@0, tricky@0, brilliant@0, mirror@1, premove@1, berserk@1, tricky@1, brilliant@1, brilliant@2] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: node scripts/arena.mjs games new:${{ matrix.bot }}@${{ matrix.level }} maia@1000 10 --jobs 3 --seed 3
+      - run: node scripts/arena.mjs games new:${{ matrix.player }} maia@1000 12 --jobs 3 --seed 3

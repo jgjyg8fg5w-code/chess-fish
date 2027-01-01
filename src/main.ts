@@ -78,6 +78,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !NATIVE) {
     const apply = () => { if (hadOne && reg.waiting && root.querySelector('.setup')) reg.waiting.postMessage('apply') }
     apply()
     reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', apply))
-  })
+  }, () => {}) // offline, or closed half way: the next visit tries again
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadOne && root.querySelector('.setup')) location.reload() })
 }
