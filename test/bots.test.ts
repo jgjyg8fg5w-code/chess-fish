@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { ALL_MOVES } from '../src/engine'
-import { botById, BOTS, mirrored, trapValue } from '../src/bots'
+import { botById, BOTS, mirrored, trapValue, weaken } from '../src/bots'
 import { board, findLegal, play, sacrifice } from '../src/position'
-import { ctx, nodeEngine } from './helpers'
+import { ctx, nodeEngine, seeded } from './helpers'
 
 const choose = async (id: string, moves: string, over = {}) => (await botById(id)!.choose(ctx(nodeEngine(), moves, over)))
 const ITALIAN = 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6'
@@ -103,4 +103,32 @@ test('Drunk Fish gets worse as the game goes on', async () => {
   const [early, late] = [await loss(4), await loss(70)]
   expect(early).toBeLessThan(30)
   expect(late).toBeGreaterThan(early + 100)
+})
+
+test('games open in different ways', async () => {
+  const e = nodeEngine(), rng = seeded(5)
+  const seen = new Set<string>()
+  for (let i = 0; i < 12; i++) seen.add((await botById('berserk')!.choose(ctx(e, '', { rng }))).uci)
+  expect(seen.size).toBeGreaterThanOrEqual(3)
+})
+
+test('Tricky Fish keeps quiet about its traps', async () => {
+  const c = await choose('tricky', ITALIAN)
+  expect(c.tell).toBeTruthy()
+  expect(c.tell).not.toMatch(/trap/i)
+})
+
+test('lower levels misjudge more, and never touch a full-strength search', async () => {
+  const lines = [100, 60, 20, -400].map((score, i) => ({ uci: 'm' + i, score, glance: score, pv: [] }))
+  const raw = async () => ({ best: 'm0', lines, depth: 9 })
+  const misses = async (level: number) => {
+    const s = weaken(raw, level, seeded(9))
+    let n = 0
+    for (let i = 0; i < 200; i++) if ((await s({ moves: [] }, { ms: 1, multipv: 250 })).lines[0].uci !== 'm0') n++
+    return n
+  }
+  const [gentle, club] = [await misses(0), await misses(1)]
+  expect(gentle).toBeGreaterThan(club)
+  expect(club).toBeGreaterThan(20)
+  expect(weaken(raw, 2, seeded())).toBe(raw)
 })

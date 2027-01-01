@@ -48,7 +48,7 @@ const maia: Bot = {
 }
 
 const brilliant: Bot = {
-  id: 'brilliant', name: 'Brilliant Fish',
+  id: 'brilliant', name: 'Brilliant Fish', option: 'level',
   blurb: 'Gives up material whenever it can get away with it.',
   async choose(ctx) {
     const { lines } = await all(ctx, 1000)
@@ -77,11 +77,11 @@ export function trapValue(replies: Line[]): number {
 }
 
 const tricky: Bot = {
-  id: 'tricky', name: 'Tricky Fish',
+  id: 'tricky', name: 'Tricky Fish', option: 'level',
   blurb: 'Picks the position where the natural reply is the losing one.',
   async choose(ctx) {
     const { lines } = await all(ctx, 500)
-    if (lines[0].score > MATE) return { uci: lines[0].uci, note: 'No more tricks needed' }
+    if (lines[0].score > MATE) return { uci: lines[0].uci, note: 'No more tricks needed', tell: 'Looking pleased' }
     let pick = { uci: lines[0].uci, value: -Infinity, trap: 0 }
     for (const l of sound(lines, 130).slice(0, 5)) {
       const next = after(ctx.pos, l.uci)
@@ -90,14 +90,14 @@ const tricky: Bot = {
       const value = trap + l.score
       if (value > pick.value) pick = { uci: l.uci, value, trap }
     }
-    return { uci: pick.uci, note: pick.trap > 60 ? 'Careful. That one is a trap' : 'Nothing up its sleeve' }
+    return { uci: pick.uci, note: pick.trap > 60 ? 'Set a trap' : 'Nothing up its sleeve', tell: 'Up to something' }
   },
 }
 
 const keyOf = (moves: string[]) => moves.join(' ')
 
 const premove: Bot = {
-  id: 'premove', name: 'Premove Fish',
+  id: 'premove', name: 'Premove Fish', option: 'level',
   blurb: 'Commits to its next move before you have made yours. If the move is legal, it has to play it.',
   async prepare(ctx) {
     const key = keyOf(ctx.pos.moves)
@@ -127,7 +127,7 @@ const worst: Bot = {
 }
 
 const draw: Bot = {
-  id: 'draw', name: 'Drawfish',
+  id: 'draw', name: 'Drawfish', option: 'level',
   blurb: 'Wants exactly nothing. Steers every position to dead level.',
   async choose(ctx) {
     const { lines } = await all(ctx, 700)
@@ -157,7 +157,7 @@ function aggression(c: Chess, m: Move): number {
 }
 
 const berserk: Bot = {
-  id: 'berserk', name: 'Berserker',
+  id: 'berserk', name: 'Berserker', option: 'level',
   blurb: 'Everything goes at your king. Defence is someone else’s problem.',
   async choose(ctx) {
     const { lines } = await all(ctx, 600)
@@ -208,7 +208,7 @@ const greedy: Bot = {
 export const mirrored = (uci: string) => uci[0] + (9 - +uci[1]) + uci[2] + (9 - +uci[3]) + uci.slice(4)
 
 const mirror: Bot = {
-  id: 'mirror', name: 'Mirror Fish',
+  id: 'mirror', name: 'Mirror Fish', option: 'level',
   blurb: 'Copies your last move on its own side of the board for as long as it can.',
   async choose(ctx) {
     const last = ctx.pos.moves.at(-1)
@@ -233,5 +233,41 @@ const drunk: Bot = {
   },
 }
 
-export const BOTS: Bot[] = [stockfish, maia, brilliant, tricky, premove, worst, draw, berserk, pacifist, greedy, mirror, drunk]
+/** The first move of a game is drawn from every reasonable one, so games don't repeat. */
+function varied(bot: Bot): Bot {
+  return {
+    ...bot,
+    async choose(ctx) {
+      if (ctx.pos.moves.length > 1 || ctx.mem.lock) return bot.choose(ctx)
+      const { lines } = await all(ctx, 250)
+      const top = lines[0].score
+      const pick = sample(lines.filter((l) => l.score > top - 60), (l) => Math.exp((l.score - top) / 25), ctx.rng)
+      return { uci: pick.uci, note: 'Settling in' }
+    },
+  }
+}
+
+export const LEVELS = ['Gentle', 'Club', 'Full']
+/** Below full strength a bot misjudges each move by about this much, in centipawns. */
+const BLUR = [230, 90, 0]
+const LEVEL_ELO = [1320, 1700, undefined]
+
+/** Makes a bot fallible without touching its personality. */
+export function weaken(search: Ctx['search'], level: number, rng: () => number): Ctx['search'] {
+  if (!BLUR[level]) return search
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
+  return async (pos, opts) => {
+    if ((opts.multipv ?? 1) === 1) return search(pos, { ...opts, elo: LEVEL_ELO[level] })
+    const r = await search(pos, opts)
+    const lines = r.lines
+      .map((l) => (Math.abs(l.score) > MATE ? l : { ...l, score: l.score + gauss() * BLUR[level] }))
+      .sort((a, b) => b.score - a.score)
+    return { ...r, lines }
+  }
+}
+
+export const BOTS: Bot[] = [
+  varied(stockfish), maia, varied(brilliant), varied(tricky), varied(premove), worst,
+  varied(draw), varied(berserk), varied(pacifist), varied(greedy), mirror, varied(drunk),
+]
 export const botById = (id: string) => BOTS.find((b) => b.id === id)

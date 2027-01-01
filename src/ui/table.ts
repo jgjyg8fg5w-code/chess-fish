@@ -4,6 +4,8 @@ import type { Key } from '@lichess-org/chessground/types'
 import type { Color } from 'chess.js'
 import { Game, SPEEDS, type Speed } from '../game'
 import { board } from '../position'
+import { keepAwake, knock, share } from '../native'
+import { addResult } from '../record'
 import { fish, icon, person } from './fish'
 import { describe } from './setup'
 
@@ -28,6 +30,9 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
   let showEval = (localStorage.getItem(evalKey) ?? (game.watching ? '1' : '0')) === '1'
   let promo: { from: string; to: string } | null = null
   let toast = ''
+  let counted = false
+  let heard = game.pos.moves.length
+  let muted = localStorage.getItem('muted') === '1'
 
   root.innerHTML = `
   <main class="table">
@@ -52,7 +57,7 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
     coordinates: false,
     animation: { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220 },
     highlight: { lastMove: true, check: true },
-    drawable: { enabled: false },
+    drawable: { enabled: false, brushes: { lock: { key: 'lock', color: '#ff5a36', opacity: .85, lineWidth: 9 } } as never },
     movable: { free: false, showDests: true, events: { after: onDrop } },
     premovable: { enabled: !game.watching, showDests: true },
     draggable: { showGhost: false },
@@ -80,7 +85,8 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
     const live = view === null
     const turn = !game.result && game.chess.turn() === c && !game.paused
     const note = !p.bot ? (turn && live ? 'Your move' : '') : turn && game.thinking && !game.notes[c].startsWith('Premove locked') ? 'Thinking' : game.notes[c]
-    return `<span class="face ${turn ? 'turn' : ''}">${p.bot ? fish(p.bot) : person}</span><span class="who">${describe(p)}</span><span class="note" aria-live="polite">${note}</span>`
+    const lead = game.material * (c === 'w' ? 1 : -1)
+    return `<span class="face ${turn ? 'turn' : ''}">${p.bot ? fish(p.bot) : person}</span><span class="who">${describe(p)}${live && lead > 0 ? ` <i>+${lead}</i>` : ''}</span><span class="note" aria-live="polite">${note}</span>`
   }
 
   let painted = ''
@@ -107,15 +113,19 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
       paintMoves(ply)
       if (human && game.humanToMove) setTimeout(() => cg.playPremove(), 0)
     }
+    const lock = view === null ? game.commitment : null
+    cg.setAutoShapes(lock ? [{ orig: lock.slice(0, 2) as Key, dest: lock.slice(2, 4) as Key, brush: 'lock' }] : [])
     $('[data-strip=top]').innerHTML = strip(bottom === 'w' ? 'b' : 'w')
     $('[data-strip=bottom]').innerHTML = strip(bottom)
 
+    let evalLabel = 'Eval'
     const bar = $('.evalbar')
     bar.hidden = !showEval
     if (showEval) {
       let v: number | undefined
       for (let i = ply; i >= 0 && v === undefined; i--) v = game.evals[i]
       v ??= 0
+      evalLabel = evalText(v)
       const pct = Math.abs(v) > 29000 ? (v > 0 ? 100 : 0) : 100 / (1 + Math.exp(-0.0037 * v))
       bar.style.setProperty('--w', `${pct}%`)
       bar.classList.toggle('flipped', bottom === 'b')
@@ -137,7 +147,8 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
       game.watching ? btn('pause', game.paused ? 'play' : 'pause', game.paused ? 'Resume' : 'Pause', !!game.result)
         : btn('undo', 'undo', 'Undo', n === 0 || (me === 'b' && n === 1)),
       btn('flip', 'flip', 'Flip'),
-      btn('eval', 'bar', 'Eval', false, showEval),
+      btn('eval', 'bar', evalLabel, false, showEval),
+      btn('sound', muted ? 'mute' : 'sound', 'Sound', false, !muted),
       btn('export', 'share', 'Export', n === 0),
     ].join('')
     swap($('.controls'), controls)
@@ -181,6 +192,7 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
   const step = (d: number) => go((view ?? game.pos.moves.length) + d)
 
   async function exportPgn() {
+    if (share(game.pgn())) return
     const file = new File([game.pgn()], 'chess-fish.pgn', { type: 'application/x-chess-pgn' })
     const text = game.pgn()
     try {
@@ -206,6 +218,7 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
     pause: () => { view = null; game.setPaused(!game.paused) },
     flip: () => { bottom = bottom === 'w' ? 'b' : 'w'; paint() },
     eval: () => { showEval = !showEval; localStorage.setItem(evalKey, showEval ? '1' : '0'); game.setEval(showEval); paint(); cg.redrawAll() },
+    sound: () => { muted = !muted; localStorage.setItem('muted', muted ? '1' : '0'); if (!muted) knock('move'); paint() },
     export: () => void exportPgn(),
   }
   root.onclick = (e) => {
@@ -233,9 +246,32 @@ export function tableScreen(root: HTMLElement, game: Game, h: { leave(): void; r
   addEventListener('keydown', keys)
 
   game.speed = (localStorage.getItem('speed') as Speed) in SPEEDS ? (localStorage.getItem('speed') as Speed) : 'Normal'
-  game.onChange = () => { h.changed(); paint() }
+  game.onChange = () => {
+    const n = game.pos.moves.length
+    if (n > heard && !muted) {
+      const last = game.chess.history().at(-1)!
+      knock(game.result ? 'end' : game.chess.inCheck() ? 'check' : last.includes('x') ? 'capture' : 'move')
+    }
+    heard = n
+    if (game.result && !game.watching && !counted) {
+      counted = true
+      const won = game.result.score === (me === 'w' ? '1-0' : '0-1')
+      addResult(game.setup[me === 'w' ? 'b' : 'w'].bot!, game.result.score === '1/2-1/2' ? 'd' : won ? 'w' : 'l')
+    }
+    keepAwake(game.watching && !game.paused && !game.result)
+    h.changed()
+    paint()
+  }
+  // A watched game waits for you instead of playing on unseen.
+  let dozed = false
+  const visibility = () => {
+    if (!game.watching || game.result) return
+    if (document.hidden && !game.paused) { dozed = true; game.setPaused(true) }
+    else if (!document.hidden && dozed) { dozed = false; game.setPaused(false) }
+  }
+  document.addEventListener('visibilitychange', visibility)
   game.setEval(showEval)
   paint()
   void game.run()
-  return () => { removeEventListener('keydown', keys); game.onChange = () => {}; game.stop(); cg.destroy() }
+  return () => { removeEventListener('keydown', keys); game.onChange = () => {}; game.stop(); keepAwake(false); document.removeEventListener('visibilitychange', visibility); cg.destroy() }
 }

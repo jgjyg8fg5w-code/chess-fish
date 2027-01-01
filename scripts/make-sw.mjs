@@ -11,6 +11,7 @@ files.forEach((f) => hash.update(f).update(readFileSync(`dist/${f}`)))
 writeFileSync('dist/sw.js', `const CACHE='chess-fish-app-${hash.digest('hex').slice(0, 12)}'
 const FILES=${JSON.stringify(['./', ...files.filter((f) => f !== 'index.html')])}
 addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))))
+addEventListener('message',e=>{if(e.data==='apply')skipWaiting()})
 addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('chess-fish-app-')&&k!==CACHE)await caches.delete(k);await clients.claim()})()))
 addEventListener('fetch',e=>{const u=new URL(e.request.url)
 if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.includes('/maia/'))return

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { Game, type Player } from '../src/game'
 import { nodeEngine, policy, seeded } from './helpers'
 
-const p = (bot: string): Player => ({ bot, strength: 20, rating: 1500 })
+const p = (bot: string): Player => ({ bot, strength: 20, rating: 1500, level: 2 })
 
 /** Plays whole games, checking that they finish cleanly. */
 export function match(w: string, b: string, expected?: string) {

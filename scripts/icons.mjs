@@ -12,6 +12,7 @@ const shot = async (s) => {
 writeFileSync('public/icon-192.png', await shot(192))
 writeFileSync('public/icon-512.png', await shot(512))
 writeFileSync('public/apple-touch-icon.png', await shot(180))
+writeFileSync('ios/App/Assets.xcassets/AppIcon.appiconset/icon.png', await shot(1024))
 const ico = await shot(256), head = Buffer.alloc(22)
 head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4); head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12)
 head.writeUInt32LE(ico.length, 14); head.writeUInt32LE(22, 18)

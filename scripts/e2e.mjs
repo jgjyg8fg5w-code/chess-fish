@@ -21,7 +21,7 @@ const mv = async (p, u, black) => { await square(p, u.slice(0, 2), black); await
 const plies = (p) => p.locator('.moves button').count()
 const waitPlies = (p, n) => p.waitForFunction((n) => document.querySelectorAll('.moves button').length >= n, n, { timeout: 20000 })
 const save = (p, setup, moves) => p.evaluate((g) => localStorage.setItem('game', g), JSON.stringify({ setup, moves: moves.split(' ') }))
-const pl = (bot) => ({ bot, strength: 10, rating: 1500 })
+const pl = (bot) => ({ bot, strength: 10, rating: 1500, level: 2 })
 // White pawn reaches b7 and can take a8.
 const PROMO = 'a2a4 b7b5 a4b5 a7a6 b5a6 g7g6 a6a7 g6g5 h2h3 g5g4'
 

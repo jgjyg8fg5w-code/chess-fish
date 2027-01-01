@@ -2,3 +2,7 @@ node_modules
 dist
 shots
 *.log
+ios/web
+ios/*.xcodeproj
+ios/Info.plist
+*.ipa

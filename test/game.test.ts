@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { Game, type Player } from '../src/game'
 import { nodeEngine, policy, seeded } from './helpers'
 
-const p = (bot: string | null): Player => ({ bot, strength: 20, rating: 1500 })
+const p = (bot: string | null): Player => ({ bot, strength: 20, rating: 1500, level: 2 })
 const make = (w: string | null, b: string | null, moves = '') =>
   new Game({ w: p(w), b: p(b) }, nodeEngine(), policy, moves.split(' ').filter(Boolean), seeded(), async () => {})
 const until = (f: () => boolean) => vi.waitFor(() => { if (!f()) throw new Error('not yet') }, { timeout: 15000, interval: 10 })

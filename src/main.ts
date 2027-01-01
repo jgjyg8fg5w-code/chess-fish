@@ -5,6 +5,7 @@ import './ui/style.css'
 import { browserEngine } from './engine'
 import { Game, type Saved, type Setup } from './game'
 import { Maia } from './maia'
+import { NATIVE } from './native'
 import { DEFAULTS, setupScreen, type Prefs } from './ui/setup'
 import { tableScreen } from './ui/table'
 
@@ -46,5 +47,13 @@ function start(setup: Setup, moves: string[] = []) {
 }
 
 home()
-if ('serviceWorker' in navigator && import.meta.env.PROD)
-  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`)
+if ('serviceWorker' in navigator && import.meta.env.PROD && !NATIVE) {
+  // A finished update is applied right away when the app opens, never during a game.
+  const hadOne = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).then((reg) => {
+    const apply = () => { if (hadOne && reg.waiting && root.querySelector('.setup')) reg.waiting.postMessage('apply') }
+    apply()
+    reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', apply))
+  })
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadOne && root.querySelector('.setup')) location.reload() })
+}

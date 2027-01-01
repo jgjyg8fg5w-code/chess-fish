@@ -1,7 +1,9 @@
 import type { Color } from 'chess.js'
-import { BOTS, MAX_STRENGTH, botById, strengthElo } from '../bots'
+import { BOTS, LEVELS, MAX_STRENGTH, botById, strengthElo } from '../bots'
 import type { Player, Setup } from '../game'
 import type { Maia } from '../maia'
+import { NATIVE } from '../native'
+import { recordOf } from '../record'
 import { fish } from './fish'
 
 export interface Prefs {
@@ -12,8 +14,9 @@ export interface Prefs {
   b: string
   strength: number
   rating: number
+  level: number
 }
-export const DEFAULTS: Prefs = { mode: 'play', foe: 'brilliant', colour: 'w', w: 'brilliant', b: 'worst', strength: 10, rating: 1200 }
+export const DEFAULTS: Prefs = { mode: 'play', foe: 'brilliant', colour: 'w', w: 'brilliant', b: 'tricky', strength: 10, rating: 1200, level: 0 }
 
 export const describe = (p: Player) => {
   const b = p.bot && botById(p.bot)
@@ -31,7 +34,7 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
   let busy: number | null = null
   let error = ''
 
-  const player = (bot: string | null): Player => ({ bot, strength: prefs.strength, rating: prefs.rating })
+  const player = (bot: string | null): Player => ({ bot, strength: prefs.strength, rating: prefs.rating, level: prefs.level })
   const picked = () => (prefs.mode === 'play' ? [prefs.foe] : [prefs.w, prefs.b])
   const active = () => (prefs.mode === 'play' ? prefs.foe : prefs[slot])
 
@@ -43,6 +46,8 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
     if (ids.includes('stockfish'))
       out += `<label class="range"><span>Stockfish’s strength</span><output>${strengthText()}</output>
         <input type="range" data-opt="strength" min="1" max="${MAX_STRENGTH}" value="${prefs.strength}"></label>`
+    if (ids.some((id) => botById(id)?.option === 'level'))
+      out += radio('level', LEVELS.map((l, i) => [String(i), l]), String(prefs.level), 'How hard it plays')
     return out
   }
   const strengthText = () => { const e = strengthElo(prefs.strength); return e ? `About ${e}` : 'Full' }
@@ -66,13 +71,14 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
       }).join('')}</ul>
       <section class="panel" aria-label="Game setup">
         ${prefs.mode === 'watch' ? `<div class="versus">${(['w', 'b'] as Color[]).map((c) =>
-          `<button data-slot="${c}" aria-pressed="${slot === c}"><small>${c === 'w' ? 'White' : 'Black'}</small>${botById(prefs[c])!.name}</button>`).join('')}</div>` : `<h2>${bot.name}</h2>`}
+          `<button data-slot="${c}" aria-pressed="${slot === c}"><small>${c === 'w' ? 'White' : 'Black'}</small>${botById(prefs[c])!.name}</button>`).join('')}</div><button class="quiet shuffle" data-shuffle>Surprise me</button>` : `<h2>${bot.name}</h2>`}
         <p class="blurb">${bot.blurb}</p>
+        ${prefs.mode === 'play' && recordOf(bot.id) ? `<p class="hint">${recordOf(bot.id)}</p>` : ''}
         ${slider(picked())}
         ${prefs.mode === 'play' ? radio('colour', [['w', 'White'], ['r', 'Random'], ['b', 'Black']], prefs.colour, 'Your colour') : ''}
         ${error ? `<p class="error" role="alert">${error}</p>` : ''}
         <div class="go">
-          <button class="primary" data-go ${busy !== null ? 'disabled' : ''}>${busy !== null ? `Getting Maia ${Math.round(busy * 100)}%` : needsMaia && !known ? 'Download Maia and start' : prefs.mode === 'play' ? 'Play' : 'Watch'}</button>
+          <button class="primary" data-go ${busy !== null ? 'disabled' : ''}>${busy !== null ? (known ? 'Waking Maia' : `Getting Maia ${Math.round(busy * 100)}%`) : needsMaia && !known ? 'Download Maia and start' : prefs.mode === 'play' ? 'Play' : 'Watch'}</button>
           ${h.resume ? '<button class="quiet" data-resume>Resume last game</button>' : ''}
         </div>
         ${needsMaia && !known && busy === null ? '<p class="hint">About 60 MB, once. Then it works offline.</p>' : ''}
@@ -82,7 +88,7 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
     if (key) root.querySelector<HTMLElement>(`[data-${key[0]}="${key[1]}"]`)?.focus({ preventScroll: true })
   }
 
-  let known = localStorage.getItem('maia') === '1'
+  let known = NATIVE || localStorage.getItem('maia') === '1'
 
   async function go() {
     error = ''
@@ -91,7 +97,7 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
       maia.onProgress = (v) => {
         busy = v
         const b = root.querySelector('[data-go]')
-        if (b) b.textContent = `Getting Maia ${Math.round(v * 100)}%`
+        if (b && !known) b.textContent = `Getting Maia ${Math.round(v * 100)}%`
       }
       render()
       try {
@@ -118,6 +124,11 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
     if (!t || busy !== null) return
     const d = t.dataset
     if (d.mode) { prefs.mode = d.mode as Prefs['mode']; slot = 'w' }
+    else if ('shuffle' in d) {
+      const ids = BOTS.map((b) => b.id).filter((id) => id !== 'maia' || known || maia.ready)
+      prefs.w = ids.splice(Math.floor(Math.random() * ids.length), 1)[0]
+      prefs.b = ids[Math.floor(Math.random() * ids.length)]
+    } else if (d.level) prefs.level = Number(d.level)
     else if (d.slot) slot = d.slot as Color
     else if (d.colour) prefs.colour = d.colour as Prefs['colour']
     else if (d.bot) { if (prefs.mode === 'play') prefs.foe = d.bot; else prefs[slot] = d.bot }

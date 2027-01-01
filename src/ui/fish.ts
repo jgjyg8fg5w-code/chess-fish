@@ -24,6 +24,7 @@ export const person = '<svg class="fish" viewBox="0 0 64 64" aria-hidden="true">
 const ICON: Record<string, string> = {
   back: 'M15 5L8 12L15 19', fwd: 'M9 5L16 12L9 19', home: 'M19 12H5M11 6L5 12L11 18',
   undo: 'M8 5L4 9L8 13M4 9H14A5 5 0 0 1 14 19H9', pause: 'M9 6V18M15 6V18', play: 'M8 5.5L18 12L8 18.5Z',
+  sound: 'M4 10V14H8L13 18V6L8 10ZM16.5 9A4.5 4.5 0 0 1 16.5 15M19 6.5A8 8 0 0 1 19 17.5', mute: 'M4 10V14H8L13 18V6L8 10ZM17 9.5L21 14.5M21 9.5L17 14.5',
   flip: 'M8 4V20M8 20L4.5 16.5M8 20L11.5 16.5M16 20V4M16 4L12.5 7.5M16 4L19.5 7.5',
   bar: 'M5 20V13M12 20V4M19 20V9', share: 'M12 15V4M8 8L12 4L16 8M5 13V20H19V13',
 }

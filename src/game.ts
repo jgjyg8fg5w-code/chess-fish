@@ -1,10 +1,10 @@
 import type { Chess, Color } from 'chess.js'
-import { botById } from './bots'
+import { botById, weaken } from './bots'
 import type { Bot, Ctx } from './bots/types'
 import { Aborted, type Engine } from './engine'
-import { board, findLegal, legalMoves, outcome, play, toUci, turnOf, type Outcome, type Pos } from './position'
+import { VALUE, board, findLegal, legalMoves, outcome, play, toUci, turnOf, type Outcome, type Pos } from './position'
 
-export interface Player { bot: string | null; strength: number; rating: number }
+export interface Player { bot: string | null; strength: number; rating: number; level: number }
 export interface Setup { w: Player; b: Player }
 export interface Saved { setup: Setup; moves: string[] }
 export const SPEEDS = { Slow: 2400, Normal: 1100, Fast: 250 } as const
@@ -44,10 +44,12 @@ export class Game {
 
   private ctx(c: Color, signal: AbortSignal): Ctx {
     const scale = this.watching && this.speed === 'Fast' ? 0.45 : 1
+    const search: Ctx['search'] = (p, o) => this.engine.search(p, { ...o, ms: o.ms * scale }, signal)
+    const { level } = this.setup[c]
     return {
       pos: this.pos, mem: this.mem[c], rng: this.rng, policy: this.policy,
       strength: this.setup[c].strength, rating: this.setup[c].rating,
-      search: (p, o) => this.engine.search(p, { ...o, ms: o.ms * scale }, signal),
+      search: this.bot(c)?.option === 'level' ? weaken(search, level ?? 1, this.rng) : search,
     }
   }
 
@@ -94,7 +96,7 @@ export class Game {
       if (delay > 0) await this.sleep(delay)
       if (signal.aborted) throw new Aborted()
       if (!findLegal(this.chess, choice.uci)) throw new Error(`${bot.name} got confused`)
-      this.notes[c] = choice.note
+      this.notes[c] = this.watching ? choice.note : choice.tell ?? choice.note
       this.push(choice.uci)
       this.prep = null
     }
@@ -132,6 +134,19 @@ export class Game {
     this.notes = { w: '', b: '' }
     if (this.watching) this.paused = true
     void this.run()
+  }
+
+  /** The move a bot has already committed to. Only for spectators. */
+  get commitment(): string | null {
+    const lock = this.mem[turnOf(this.pos) === 'w' ? 'b' : 'w'].lock
+    return this.watching && !this.result && lock?.key === this.pos.moves.join(' ') ? lock.uci : null
+  }
+
+  /** Who is ahead in material, from White's side, in pawns. */
+  get material(): number {
+    let v = 0
+    for (const p of this.chess.board().flat()) if (p && p.type !== 'k') v += p.color === 'w' ? VALUE[p.type] : -VALUE[p.type]
+    return v
   }
 
   setPaused(p: boolean) { this.paused = p; void this.run() }

@@ -1,0 +1,21 @@
+name: ChessFish
+options: { deploymentTarget: { iOS: "16.4" } }
+settings: { base: { SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1,2", MARKETING_VERSION: "1.1", CURRENT_PROJECT_VERSION: "1" } }
+targets:
+  ChessFish:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - { path: web, type: folder }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.chessfish, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Chess Fish
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: { UIColorName: Water }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
