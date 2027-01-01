@@ -19,6 +19,10 @@ Play chess against twelve strange fish, or watch two of them fight. It runs in t
 | Mirror Fish | Your last move, mirrored |
 | Drunk Fish | Good moves that get blurrier as the game goes on |
 
+Most bots also have three levels: Gentle, Club and Full.
+
+
+
 ## Development
 
 `npm install`, then `npm run dev`. `npm test` runs the bots against the real engines. After `npm run build` and `npm run preview`, `node scripts/e2e.mjs` plays the app in Chrome and WebKit.

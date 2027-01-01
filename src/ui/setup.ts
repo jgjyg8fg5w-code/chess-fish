@@ -104,11 +104,13 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
         await maia.load(true)
         localStorage.setItem('maia', '1')
         void navigator.storage?.persist?.()
-      } catch {
+      } catch (e) {
+        console.error('Maia:', e)
+        document.documentElement.dataset.fault = String(e)
         busy = null
         localStorage.removeItem('maia')
-        known = false
-        error = navigator.onLine ? 'Maia couldn’t load. Try again, or pick another fish.' : 'You’re offline, and Maia isn’t on this device yet. Pick another fish for now.'
+        known = NATIVE
+        error = navigator.onLine || NATIVE ? 'Maia couldn’t load. Try again, or pick another fish.' : 'You’re offline, and Maia isn’t on this device yet. Pick another fish for now.'
         return render()
       }
       busy = null

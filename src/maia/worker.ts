@@ -15,19 +15,18 @@ const SIZE = 45_683_801 + 14_848_852
 let session: ort.InferenceSession | null = null
 
 async function load(base: string, mayDownload: boolean) {
-  // Inside the iPhone app the files are already on the device, and there is no cache.
-  const cache = typeof caches === 'undefined' ? null : await caches.open(CACHE)
+  const cache = await caches.open(CACHE)
   const urls = [`${base}maia/maia3.onnx`, `${base}maia/ort.wasm`]
   let got = 0
   const files: ArrayBuffer[] = []
   for (const url of urls) {
-    const hit = await cache?.match(url, { ignoreVary: true })
+    const hit = await cache.match(url, { ignoreVary: true })
     if (hit) {
       files.push(await hit.arrayBuffer())
       got += files.at(-1)!.byteLength
       continue
     }
-    if (!mayDownload && cache) return false
+    if (!mayDownload) return false
     const res = await fetch(url)
     if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`)
     const chunks: BlobPart[] = []
@@ -40,12 +39,16 @@ async function load(base: string, mayDownload: boolean) {
       postMessage({ type: 'progress', value: Math.min(1, got / SIZE) })
     }
     const blob = new Blob(chunks)
-    await cache?.put(url, new Response(blob, { headers: { 'content-length': String(blob.size) } }))
+    await cache.put(url, new Response(blob, { headers: { 'content-length': String(blob.size) } }))
     files.push(await blob.arrayBuffer())
   }
+  return start(files[0], files[1])
+}
+
+async function start(model: ArrayBuffer, runtime: ArrayBuffer) {
   ort.env.wasm.numThreads = 1
-  ort.env.wasm.wasmBinary = files[1]
-  session ??= await ort.InferenceSession.create(new Uint8Array(files[0]), {
+  ort.env.wasm.wasmBinary = runtime
+  session ??= await ort.InferenceSession.create(new Uint8Array(model), {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'basic',
   })
@@ -54,7 +57,9 @@ async function load(base: string, mayDownload: boolean) {
 
 onmessage = async ({ data }) => {
   try {
-    if (data.type === 'load') {
+    if (data.type === 'start') {
+      postMessage({ id: data.id, result: await start(data.model, data.runtime) })
+    } else if (data.type === 'load') {
       postMessage({ id: data.id, result: await load(data.base, data.download) })
     } else {
       const one = (v: number) => new ort.Tensor('float32', [v], [1])

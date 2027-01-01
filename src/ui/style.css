@@ -112,14 +112,14 @@ cg-board square.check { background: radial-gradient(rgb(214 28 28 / .95), rgb(21
 .end:empty, .speed:empty { display: none; }
 .end strong { font-size: 20px; letter-spacing: -.02em; line-height: 1.2; }
 .controls { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 -6px; }
-.controls button { font-variant-numeric: tabular-nums; display: grid; justify-items: center; gap: 3px; padding: 8px 0; border-radius: 10px; font-size: 12px; color: var(--soft); }
+.controls button { display: grid; justify-items: center; gap: 3px; padding: 8px 0; border-radius: 10px; font-size: 12px; color: var(--soft); }
 .controls button .icon { color: var(--ink); }
 .controls button:disabled { opacity: .35; }
 .controls [aria-pressed=true] { color: var(--ink); background: var(--line); }
 
 @media (min-width: 761px) and (min-height: 760px) { .bot { padding: 30px 8px 26px; } .bot .fish { width: 88px; margin-bottom: 12px; } }
 @media (max-width: 760px) {
-  .setup { --pad: 16px; grid-template: 'head' auto 'bots' auto 'panel' 1fr 'foot' auto / minmax(0, 1fr); gap: 14px; padding-top: max(16px, env(safe-area-inset-top)); align-content: start; }
+  .setup { --pad: 16px; grid-template: 'head' auto 'bots' auto 'panel' 1fr 'foot' auto / minmax(0, 1fr); gap: 14px; padding-top: calc(env(safe-area-inset-top) + 14px); align-content: start; }
   h1 { font-size: 26px; }
   .bots { gap: 4px; }
   .bot { padding: 8px 2px 10px; border-radius: 12px; }
@@ -129,7 +129,7 @@ cg-board square.check { background: radial-gradient(rgb(214 28 28 / .95), rgb(21
   .bot.tagged .fish { margin-top: 8px; margin-bottom: -4px; }
   .panel { gap: 12px; padding-top: 4px; }
   .blurb { min-height: 2.8em; margin-top: -6px; }
-  .panel .go { position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .panel .go { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 max(8px, env(safe-area-inset-bottom)); margin: -8px 0; z-index: 1; }
 }
 @media (max-width: 760px) and (orientation: portrait), (max-aspect-ratio: 1/1) {
   .table { --size: min(100vw, 100dvh - 276px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); flex-direction: column; justify-content: flex-start; align-items: center; gap: 0; padding: env(safe-area-inset-top) 0 max(6px, env(safe-area-inset-bottom)); height: 100dvh; }

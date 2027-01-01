@@ -1,3 +1,4 @@
+import { NATIVE } from '../native'
 import { decode, encode } from './encode'
 
 type Pending = { ok: (v: never) => void; fail: (e: Error) => void }
@@ -10,7 +11,7 @@ export class Maia {
   private pending = new Map<number, Pending>()
   private next = 0
 
-  private call<T>(msg: object): Promise<T> {
+  private call<T>(msg: object, transfer: Transferable[] = []): Promise<T> {
     if (!this.worker) {
       this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
       this.worker.onmessage = ({ data }) => {
@@ -25,7 +26,7 @@ export class Maia {
     const id = this.next++
     return new Promise<T>((ok, fail) => {
       this.pending.set(id, { ok, fail } as Pending)
-      this.worker!.postMessage({ ...msg, id })
+      this.worker!.postMessage({ ...msg, id }, transfer)
     })
   }
 
@@ -43,6 +44,7 @@ export class Maia {
     const base = new URL(import.meta.env.BASE_URL, location.href).href
     for (let attempt = 0; ; attempt++) {
       try {
+        if (NATIVE) return (this.ready = await this.startBundled(base))
         return (this.ready = await this.call<boolean>({ type: 'load', base, download }))
       } catch (e) {
         // The runtime can't restart in the same worker, and memory from a closed page may linger.
@@ -51,6 +53,17 @@ export class Maia {
         await new Promise((r) => setTimeout(r, 1000 * 3 ** attempt))
       }
     }
+  }
+
+  /** In the iPhone app the files ship with it, and only the page itself can read them reliably. */
+  private async startBundled(base: string): Promise<boolean> {
+    const read = async (f: string) => {
+      const res = await fetch(`${base}maia/${f}`)
+      if (!res.ok) throw new Error(`Missing ${f}`)
+      return res.arrayBuffer()
+    }
+    const [model, runtime] = await Promise.all([read('maia3.onnx'), read('ort.wasm')])
+    return this.call<boolean>({ type: 'start', model, runtime }, [model, runtime])
   }
 
   async policy(fen: string, rating: number): Promise<[string, number][]> {
