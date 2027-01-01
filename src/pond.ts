@@ -1,7 +1,7 @@
 import { tally } from './record'
 
-/** Every bot, easiest to beat first. */
-export const ORDER = ['worst', 'pacifist', 'drunk', 'mirror', 'greedy', 'draw', 'premove', 'berserk', 'tricky', 'brilliant', 'maia', 'stockfish']
+/** Every bot, easiest to beat first: measured at the lowest level against Maia at 1000. */
+export const ORDER = ['worst', 'pacifist', 'draw', 'brilliant', 'mirror', 'tricky', 'berserk', 'premove', 'drunk', 'greedy', 'maia', 'stockfish']
 
 /** How a win was earned. */
 export interface Win { bot: string; level: number; helped: boolean }
