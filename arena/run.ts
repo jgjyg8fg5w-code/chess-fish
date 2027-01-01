@@ -15,7 +15,7 @@ export interface Sample {
   judge(pos: Pos, uci?: string): Promise<number>
   human: typeof human
 }
-export type Persona = (s: Sample) => Promise<Record<string, number>>
+export type Persona = (s: Sample) => Promise<Record<string, number | undefined>>
 
 const personas = import.meta.glob<{ persona: Persona }>('./persona/*.ts')
 const labs = import.meta.glob<{ main(args: string[]): Promise<void> }>('./lab/*.ts')

@@ -79,7 +79,7 @@ export async function parse(text: string): Promise<Spec> {
     ? ((await import('./baseline/index')).BOTS.find((b) => b.id === id) as Bot)
     : (await bots[`../src/bots/${id}.ts`]?.())?.[id]
   if (!bot) throw new Error(`No bot ${id}`)
-  return { name: text, bot, old: side === 'old', level: id === 'maia' ? 2 : num ?? 2, rating: id === 'maia' ? num ?? 1500 : 1500, noHuman: !!hide }
+  return { name: text, bot, old: side === 'old', level: num !== undefined && id !== 'maia' ? num : side === 'old' ? 2 : 3, rating: id === 'maia' ? num ?? 1500 : 1500, noHuman: !!hide }
 }
 
 export interface Meter { ms: number; maia: number }

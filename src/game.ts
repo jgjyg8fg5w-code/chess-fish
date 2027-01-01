@@ -1,18 +1,33 @@
 import type { Chess, Color } from 'chess.js'
-import { botById, weaken } from './bots'
+import { LEVELS, botById, weaken } from './bots'
 import type { Bot, Ctx } from './bots/types'
+import type { Search, Slip } from './coach'
 import { Aborted, type Engine } from './engine'
 import { VALUE, board, findLegal, legalMoves, outcome, play, toUci, turnOf, type Outcome, type Pos } from './position'
 
 export interface Player { bot: string | null; strength: number; rating: number; level: number }
 export interface Setup { w: Player; b: Player }
-export interface Saved { setup: Setup; moves: string[] }
+/** `lock` keeps a bot to the move it committed to before the game was closed. */
+export interface Saved { setup: Setup; moves: string[]; helped?: boolean; lock?: Ctx['mem']['lock'] }
 export const SPEEDS = { Slow: 2400, Normal: 1100, Fast: 250 } as const
 export type Speed = keyof typeof SPEEDS
 
+/** Whether beating this player counts as Club or better: 1 and up does. */
+export function rankOf(p: Player): number {
+  const option = p.bot && botById(p.bot)?.option
+  return option === 'level' ? p.level - LEVELS.indexOf('Club') + 1 : option === 'rating' ? +(p.rating >= 1500) : option === 'strength' ? +(p.strength >= 4) : 1
+}
+
 type Policy = Ctx['policy']
 /** `human` gives Maia's view to other bots, when Maia happens to be loaded. */
-export interface Extras { human?: () => Ctx['human'] }
+export interface Extras {
+  human?: () => Ctx['human']
+  /** The helping hand: looks at each move a person makes before the bot answers it. */
+  slip?: (search: Search, before: Pos, uci: string) => Promise<Slip | null>
+  saved?: Partial<Saved>
+}
+/** A check that takes longer than this is dropped, so it can't hold up the game. */
+const PATIENCE = 4000
 
 export class Game {
   pos: Pos
@@ -21,17 +36,25 @@ export class Game {
   notes: Record<Color, string> = { w: '', b: '' }
   thinking = false
   paused = false
+  /** The person's last move threw something away. The bot waits for `takeBack` or `keep`. */
+  slip: Slip | null = null
+  /** Whether this game has had a hint or a take-back. */
+  helped: boolean
   error = ''
   speed: Speed = 'Normal'
   /** White's view in centipawns after each ply, where known. */
   evals: (number | undefined)[] = []
   onChange: () => void = () => {}
+  /** The game has finished and the engine is free. */
+  onEnd: () => void = () => {}
 
   private evalOn = false
   private ac = new AbortController()
   private mem: Record<Color, Ctx['mem']> = { w: {}, b: {} }
   private prep: Promise<void> | null = null
   private seed: number
+  /** The position whose last move has been looked at. */
+  private vetted = ''
 
   constructor(readonly setup: Setup, private engine: Engine, private policy: Policy, moves: string[] = [],
     private rng: () => number = Math.random, private sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), private extras: Extras = {}) {
@@ -39,11 +62,16 @@ export class Game {
     this.chess = board(this.pos)
     this.result = outcome(this.chess)
     this.seed = Math.floor(rng() * 1e9)
+    this.helped = extras.saved?.helped ?? false
+    if (extras.saved?.lock) this.mem[setup.w.bot ? 'w' : 'b'].lock = extras.saved.lock
   }
 
   get watching() { return !!(this.setup.w.bot && this.setup.b.bot) }
   get humanToMove() { return !this.result && !this.setup[turnOf(this.pos)].bot }
-  get saved(): Saved { return { setup: this.setup, moves: this.pos.moves } }
+  get saved(): Saved {
+    const lock = this.watching ? undefined : this.mem[this.setup.w.bot ? 'w' : 'b'].lock
+    return { setup: this.setup, moves: this.pos.moves, helped: this.helped, lock }
+  }
   private bot(c: Color): Bot | undefined { const id = this.setup[c].bot; return id ? botById(id) : undefined }
 
   private ctx(c: Color, signal: AbortSignal): Ctx {
@@ -79,7 +107,11 @@ export class Game {
     for (;;) {
       this.thinking = false
       this.evaluate(signal)
-      if (this.result || this.paused) return this.onChange()
+      if (this.result || this.paused || this.slip) {
+        this.onChange()
+        if (this.result) this.onEnd()
+        return
+      }
       const c = turnOf(this.pos), foe: Color = c === 'w' ? 'b' : 'w'
       const bot = this.bot(c), waiting = this.bot(foe)
       // A bot that plans ahead commits now, before the other side has a move to show.
@@ -94,6 +126,10 @@ export class Game {
       this.onChange()
       await this.prep
       const started = performance.now()
+      if (!waiting) {
+        if (await this.slipped(signal)) continue
+        if ((this.result = outcome(this.chess))) continue
+      }
       const choice = await bot.choose(this.ctx(c, signal))
       const instant = choice.note === 'Premoved' && !this.watching
       const delay = (instant ? 120 : this.watching ? SPEEDS[this.speed] : 500) - (performance.now() - started)
@@ -104,6 +140,45 @@ export class Game {
       this.push(choice.uci)
       this.prep = null
     }
+  }
+
+  /** Looks at the person's move once. Trouble with the check counts as a fine move. */
+  private async slipped(signal: AbortSignal): Promise<boolean> {
+    const { moves } = this.pos, key = moves.join(' ')
+    if (!this.extras.slip || !moves.length || this.vetted === key) return false
+    const ac = new AbortController(), stop = () => ac.abort()
+    signal.addEventListener('abort', stop)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<null>((ok) => {
+      ac.signal.addEventListener('abort', () => ok(null))
+      timer = setTimeout(stop, PATIENCE)
+    })
+    const look = async () => this.extras.slip!((p, o) => this.engine.search(p, o, ac.signal), { moves: moves.slice(0, -1) }, moves.at(-1)!)
+    const found = await Promise.race([look().catch(() => null), late])
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
+    if (signal.aborted) throw new Aborted()
+    this.vetted = key
+    this.slip = found
+    return !!found
+  }
+
+  /** Lets the slip stand, and the bot answer it. */
+  keep() {
+    if (!this.slip) return
+    this.slip = null
+    void this.run()
+  }
+  /** Returns to the position before the slip. Whatever the bot committed to there still stands. */
+  takeBack() { if (this.slip) this.undo() }
+
+  /** Asks the coach something about this position. Null if it can't say, or the game has moved on. */
+  async ask<T>(question: (search: Search) => Promise<T>): Promise<T | null> {
+    const at = this.pos, { signal } = this.ac
+    try {
+      const answer = await question((p, o) => this.engine.search(p, o, signal))
+      return at === this.pos && !signal.aborted ? answer : null
+    } catch { return null }
   }
 
   private push(uci: string) {
@@ -117,6 +192,8 @@ export class Game {
     if (!this.humanToMove || !findLegal(this.chess, uci)) return false
     const prep = this.prep
     this.push(uci)
+    // A draw might be a slip too, so it isn't final until the check is done.
+    if (this.extras.slip && this.result?.score === '1/2-1/2') this.result = null
     this.onChange()
     const ac = this.ac
     void (async () => {
@@ -136,7 +213,10 @@ export class Game {
     this.result = null
     this.evals.length = Math.min(this.evals.length, this.pos.moves.length + 1)
     this.notes = { w: '', b: '' }
+    this.slip = null
+    this.vetted = ''
     if (this.watching) this.paused = true
+    else this.helped = true
     void this.run()
   }
 

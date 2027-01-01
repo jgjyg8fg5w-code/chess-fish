@@ -19,6 +19,9 @@ const ART: Record<string, string> = {
   drunk: `<g transform="rotate(-24 32 34)">${body('')}${line('M17 26L23 32M23 26L17 32', 'cutline')}</g><circle class="ink" cx="13" cy="22" r="3"/><circle class="ink" cx="20" cy="12" r="4"/><circle class="ink" cx="10" cy="8" r="2"/>`,
 }
 export const fish = (id: string) => `<svg class="fish" viewBox="0 0 64 64" aria-hidden="true">${ART[id]}</svg>`
+const STAR = 'M12 3.2L14.7 8.9L20.9 9.7L16.3 14L17.5 20.2L12 17.1L6.5 20.2L7.7 14L3.1 9.7L9.3 8.9Z'
+export const stars = (n: number) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[1, 2, 3].map((i) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"${i > n ? ' class="off"' : ''}><path d="${STAR}"/></svg>`).join('')}</span>`
 export const person = '<svg class="fish" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="21" r="11"/><path d="M11 55C12 41 21 36 32 36S52 41 53 55Z"/></svg>'
 
 const ICON: Record<string, string> = {
@@ -26,6 +29,7 @@ const ICON: Record<string, string> = {
   undo: 'M8 5L4 9L8 13M4 9H14A5 5 0 0 1 14 19H9', pause: 'M9 6V18M15 6V18', play: 'M8 5.5L18 12L8 18.5Z',
   sound: 'M4 10V14H8L13 18V6L8 10ZM16.5 9A4.5 4.5 0 0 1 16.5 15M19 6.5A8 8 0 0 1 19 17.5', mute: 'M4 10V14H8L13 18V6L8 10ZM17 9.5L21 14.5M21 9.5L17 14.5',
   flip: 'M8 4V20M8 20L4.5 16.5M8 20L11.5 16.5M16 20V4M16 4L12.5 7.5M16 4L19.5 7.5',
+  hint: 'M9.5 18H14.5M10.5 21H13.5M9.5 15C9.5 13.5 6.5 12.5 6.5 8.8A5.5 5.5 0 0 1 17.5 8.8C17.5 12.5 14.5 13.5 14.5 15Z',
   bar: 'M5 20V13M12 20V4M19 20V9', share: 'M12 15V4M8 8L12 4L16 8M5 13V20H19V13',
 }
 export const icon = (n: string) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`

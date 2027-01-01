@@ -3,8 +3,9 @@ import { BOTS, LEVELS, MAX_STRENGTH, botById, strengthElo } from '../bots'
 import type { Player, Setup } from '../game'
 import type { Maia } from '../maia'
 import { NATIVE } from '../native'
-import { recordOf } from '../record'
-import { fish } from './fish'
+import { ORDER, next, stars, total } from '../pond'
+import { historyOf } from '../record'
+import { fish, stars as starRow } from './fish'
 
 export interface Prefs {
   mode: 'play' | 'watch'
@@ -15,8 +16,10 @@ export interface Prefs {
   strength: number
   rating: number
   level: number
+  /** The helping hand: hints, a word before a big mistake, and so on. */
+  help: boolean
 }
-export const DEFAULTS: Prefs = { mode: 'play', foe: 'brilliant', colour: 'w', w: 'brilliant', b: 'tricky', strength: 10, rating: 1200, level: 0 }
+export const DEFAULTS: Prefs = { mode: 'play', foe: 'brilliant', colour: 'w', w: 'brilliant', b: 'tricky', strength: 10, rating: 1200, level: 0, help: true }
 
 export const describe = (p: Player) => {
   const b = p.bot && botById(p.bot)
@@ -50,6 +53,12 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
       out += radio('level', LEVELS.map((l, i) => [String(i), l]), String(prefs.level), 'How hard it plays')
     return out
   }
+  /** What the three stars are for, with what this bot calls a proper game. */
+  const starText = (id: string) => {
+    const o = botById(id)?.option
+    const proper = { level: 'at Club or above', rating: 'at 1500 or above', strength: `at ${strengthElo(4) ?? 'full'} or above`, '': '' }[o ?? '']
+    return `Stars are for winning, winning without hints or take-backs${proper && `, and winning ${proper}`}.`
+  }
   const strengthText = () => { const e = strengthElo(prefs.strength); return e ? `About ${e}` : 'Full' }
 
   const radio = (name: string, opts: [string, string][], cur: string, label: string) =>
@@ -60,22 +69,25 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
     const bot = botById(active())!
     const focus = (document.activeElement as HTMLElement)?.dataset
     const key = focus && Object.entries(focus)[0]
+    const play = prefs.mode === 'play', upNext = play ? next() : null, pond = total(), got = play ? stars(bot.id) : 0
     const needsMaia = picked().includes('maia') && !maia.ready
     root.innerHTML = `
     <main class="setup">
-      <header><h1>Chess Fish</h1>${radio('mode', [['play', 'Play'], ['watch', 'Watch']], prefs.mode, 'Mode')}</header>
-      <ul class="bots">${BOTS.map((b) => {
+      <header><div><h1>Chess Fish</h1>${play ? `<p class="tally">${pond.caught ? `${pond.caught} of ${BOTS.length} caught` : `${BOTS.length} fish to catch`}</p>` : ''}</div>${radio('mode', [['play', 'Play'], ['watch', 'Watch']], prefs.mode, 'Mode')}</header>
+      <ul class="bots${play ? ' pond' : ''}">${(play ? ORDER.map((id) => botById(id)!) : BOTS).map((b) => {
         const on = b.id === active()
         const tag = prefs.mode === 'watch' ? [prefs.w === b.id && 'White', prefs.b === b.id && 'Black'].filter(Boolean).join(' & ') : ''
-        return `<li><button class="bot${on ? ' on' : ''}${tag ? ' tagged' : ''}" data-bot="${b.id}" aria-pressed="${on}">${fish(b.id)}<span>${b.name}</span>${tag ? `<em>${tag}</em>` : ''}</button></li>`
+        const won = play ? stars(b.id) : 0, sub = won ? starRow(won) : b.id === upNext ? `<em>${pond.caught ? 'Next' : 'Start here'}</em>` : ''
+        return `<li><button class="bot${on ? ' on' : ''}${tag ? ' tagged' : ''}" data-bot="${b.id}" aria-pressed="${on}">${fish(b.id)}<span>${b.name}</span>${sub && `<span class="sub">${sub}</span>`}${tag ? `<em>${tag}</em>` : ''}</button></li>`
       }).join('')}</ul>
       <section class="panel" aria-label="Game setup">
         ${prefs.mode === 'watch' ? `<div class="versus">${(['w', 'b'] as Color[]).map((c) =>
           `<button data-slot="${c}" aria-pressed="${slot === c}"><small>${c === 'w' ? 'White' : 'Black'}</small>${botById(prefs[c])!.name}</button>`).join('')}</div><button class="quiet shuffle" data-shuffle>Surprise me</button>` : `<h2>${bot.name}</h2>`}
         <p class="blurb">${bot.blurb}</p>
-        ${prefs.mode === 'play' && recordOf(bot.id) ? `<p class="hint">${recordOf(bot.id)}</p>` : ''}
+        ${play && historyOf(bot.id) ? `<p class="hint">${historyOf(bot.id)}.${got && got < 3 ? ` ${starText(bot.id)}` : ''}</p>` : ''}
         ${slider(picked())}
         ${prefs.mode === 'play' ? radio('colour', [['w', 'White'], ['r', 'Random'], ['b', 'Black']], prefs.colour, 'Your colour') : ''}
+        ${play ? `<button class="switch" role="switch" aria-checked="${prefs.help}" data-help><span>Helping hand<small>Hints and friendly warnings</small></span><i></i></button>` : ''}
         ${error ? `<p class="error" role="alert">${error}</p>` : ''}
         <div class="go">
           <button class="primary" data-go ${busy !== null ? 'disabled' : ''}>${busy !== null ? (known ? 'Waking Maia' : `Getting Maia ${Math.round(busy * 100)}%`) : needsMaia && !known ? 'Download Maia and start' : prefs.mode === 'play' ? 'Play' : 'Watch'}</button>
@@ -131,6 +143,7 @@ export function setupScreen(root: HTMLElement, prefs: Prefs, maia: Maia, h: {
       prefs.w = ids.splice(Math.floor(Math.random() * ids.length), 1)[0]
       prefs.b = ids[Math.floor(Math.random() * ids.length)]
     } else if (d.level) prefs.level = Number(d.level)
+    else if ('help' in d) prefs.help = !prefs.help
     else if (d.slot) slot = d.slot as Color
     else if (d.colour) prefs.colour = d.colour as Prefs['colour']
     else if (d.bot) { if (prefs.mode === 'play') prefs.foe = d.bot; else prefs[slot] = d.bot }

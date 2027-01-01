@@ -31,10 +31,11 @@ test('lower levels misjudge more, and never touch a full-strength search', async
     for (let i = 0; i < 300; i++) if ((await weaken(raw, level, 'w', i)({ moves: [] }, { ms: 1, multipv: 250 })).lines[0].uci !== 'm0') n++
     return n
   }
-  const [gentle, club] = [await misses(0), await misses(1)]
+  const [tiny, gentle, club] = [await misses(0), await misses(1), await misses(2)]
+  expect(tiny).toBeGreaterThan(gentle)
   expect(gentle).toBeGreaterThan(club)
   expect(club).toBeGreaterThan(20)
-  expect(weaken(raw, 2, 'w', 1)).toBe(raw)
+  expect(weaken(raw, 3, 'w', 1)).toBe(raw)
 })
 
 test('a weakened bot misjudges a move the same way twice, and sees replies clearly', async () => {

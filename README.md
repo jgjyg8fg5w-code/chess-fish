@@ -16,10 +16,10 @@ Play chess against twelve strange fish, or watch two of them fight. It runs in t
 | Berserker | Pressure on your king, within reason |
 | Pacifist | No captures or checks unless forced |
 | Greedy Fish | The most valuable capture |
-| Mirror Fish | Your last move, mirrored |
+| Mirror Fish | Your last move, mirrored, unless that loses on the spot |
 | Drunk Fish | Good moves that get blurrier as the game goes on |
 
-Most bots also have three levels: Gentle, Club and Full.
+Most bots have four levels: Tiny, Gentle, Club and Full. Beat a fish to catch it. With the helping hand on, you get hints, a word before a big mistake, and a fish that talks back.
 
 
 

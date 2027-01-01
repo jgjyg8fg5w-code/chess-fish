@@ -2,11 +2,13 @@ import '@fontsource-variable/schibsted-grotesk'
 import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
 import './ui/style.css'
-import { botById } from './bots'
+import { LEVELS, botById } from './bots'
+import { slip } from './coach'
 import { browserEngine } from './engine'
 import { Game, type Saved, type Setup } from './game'
 import { Maia } from './maia'
 import { NATIVE } from './native'
+import { next } from './pond'
 import { DEFAULTS, setupScreen, type Prefs } from './ui/setup'
 import { tableScreen } from './ui/table'
 
@@ -16,26 +18,38 @@ const maia = new Maia()
 const read = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k)!) } catch { return null } }
 const write = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v))
 
+/** Levels are saved by number, so ones saved before an easier level was added in front move up. */
+const shift = (levels = 3) => LEVELS.length - levels
+type Stamped<T> = T & { levels?: number }
+function prefs(): Prefs {
+  const old = read<Stamped<Prefs>>('prefs')
+  if (!old) return { ...DEFAULTS, foe: next() ?? DEFAULTS.foe }
+  return { ...DEFAULTS, ...old, level: (old.level ?? 0) + shift(old.levels) }
+}
+const keep = (p: Prefs) => write('prefs', { ...p, levels: LEVELS.length })
+
 let close = () => {}
 
 function home() {
   close()
   close = () => {}
-  const saved = read<Saved>('game')
-  setupScreen(root, { ...DEFAULTS, ...read<Prefs>('prefs') }, maia, {
-    save: (p) => write('prefs', p),
+  const saved = read<Stamped<Saved>>('game')
+  for (const p of saved ? [saved.setup.w, saved.setup.b] : []) p.level = (p.level ?? 0) + shift(saved!.levels)
+  setupScreen(root, prefs(), maia, {
+    save: keep,
     start: (s) => start(s),
-    resume: saved?.moves.length ? () => start(saved.setup, saved.moves) : undefined,
+    resume: saved?.moves.length ? () => start(saved.setup, saved.moves, saved) : undefined,
   })
   scrollTo(0, 0)
 }
 
-function start(setup: Setup, moves: string[] = []) {
+function start(setup: Setup, moves: string[] = [], saved?: Saved) {
   close()
+  const help = prefs().help && !(setup.w.bot && setup.b.bot)
   let game: Game
   try {
     game = new Game(setup, engine, (f, r) => maia.policy(f, r), moves, undefined, undefined,
-      { human: () => (maia.ready ? (f, r) => maia.policy(f, r) : undefined) })
+      { human: () => (maia.ready ? (f, r) => maia.policy(f, r) : undefined), slip: help ? slip : undefined, saved })
   } catch {
     localStorage.removeItem('game') // unreadable save
     return home()
@@ -45,8 +59,14 @@ function start(setup: Setup, moves: string[] = []) {
   close = tableScreen(root, game, {
     leave: home,
     rematch: () => start(setup),
-    changed: () => (game.result ? localStorage.removeItem('game') : write('game', game.saved)),
-  })
+    next: (bot) => {
+      keep({ ...prefs(), mode: 'play', foe: bot })
+      if (bot === 'maia' && !maia.ready) return home() // it may need downloading first
+      const swap = (p: Setup['w']) => (p.bot ? { ...p, bot } : p)
+      start({ w: swap(setup.w), b: swap(setup.b) })
+    },
+    changed: () => (game.result ? localStorage.removeItem('game') : write('game', { ...game.saved, levels: LEVELS.length })),
+  }, help)
   scrollTo(0, 0)
 }
 

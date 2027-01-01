@@ -3,7 +3,7 @@ type Bridge = { postMessage(m: object): void }
 const bridge = (window as { webkit?: { messageHandlers?: { fish?: Bridge } } }).webkit?.messageHandlers?.fish
 export const NATIVE = !!bridge
 
-export type Knock = 'move' | 'capture' | 'check' | 'end'
+export type Knock = 'move' | 'capture' | 'check' | 'end' | 'win' | 'catch'
 let audio: AudioContext | null = null
 // Browsers only allow sound after a tap.
 addEventListener('pointerdown', () => {
@@ -26,13 +26,16 @@ function thud(at: number, hz: number, loud: number, length = 0.07) {
 }
 
 export function knock(k: Knock) {
-  bridge?.postMessage({ haptic: k })
+  bridge?.postMessage({ haptic: k === 'win' || k === 'catch' ? 'end' : k })
   if (audio?.state !== 'running') return
   const t = audio.currentTime
   if (k === 'move') thud(t, 210, 0.35)
   if (k === 'capture') { thud(t, 150, 0.5); thud(t + 0.045, 260, 0.3) }
   if (k === 'check') { thud(t, 210, 0.35); thud(t + 0.09, 420, 0.3, 0.14) }
   if (k === 'end') [262, 330, 392].forEach((hz, i) => thud(t + i * 0.13, hz, 0.3, 0.4))
+  // A win climbs an octave, and a catch ends with two drops of water.
+  if (k === 'win' || k === 'catch') [262, 330, 392, 523].forEach((hz, i) => thud(t + i * 0.11, hz, 0.3, 0.45))
+  if (k === 'catch') [880, 1175].forEach((hz, i) => thud(t + 0.55 + i * 0.1, hz, 0.16, 0.18))
 }
 
 /** True when the iPhone app has taken over sharing. */

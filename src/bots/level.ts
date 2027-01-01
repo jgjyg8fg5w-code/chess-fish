@@ -1,14 +1,14 @@
-import { MATE } from '../engine'
+import { ALL_MOVES, MATE } from '../engine'
 import { keyOf } from './common'
 import { turnOf } from '../position'
 import type { Color } from 'chess.js'
 import type { Ctx } from './types'
 
-export const LEVELS = ['Gentle', 'Club', 'Full']
+export const LEVELS = ['Tiny', 'Gentle', 'Club', 'Full']
 /** How much a level trusts first impressions over calculation, and its misjudgement in centipawns. */
-const HASTE = [0.5, 0.3, 0]
-const BLUR = [150, 65, 0]
-const ELO = [1320, 1700, undefined]
+const HASTE = [0.7, 0.5, 0.3, 0]
+const BLUR = [330, 150, 65, 0]
+const ELO = [undefined, 1320, 1700, undefined]
 
 /** A number from 0 to 1 that is always the same for the same text. */
 function hash(text: string): number {
@@ -28,8 +28,10 @@ export function weaken(search: Ctx['search'], level: number, me: Color, seed: nu
   if (!BLUR[level]) return search
   return async (pos, opts) => {
     if (turnOf(pos) !== me) return search(pos, opts)
-    if ((opts.multipv ?? 1) === 1 && !opts.only) return search(pos, { ...opts, elo: ELO[level] })
-    const r = await search(pos, opts)
+    const single = (opts.multipv ?? 1) === 1 && !opts.only
+    if (single && ELO[level]) return search(pos, { ...opts, elo: ELO[level] })
+    // Stockfish can't be limited below 1320, so the lowest level misjudges every move instead.
+    const r = await search(pos, single ? { ...opts, multipv: ALL_MOVES } : opts)
     const key = `${seed} ${keyOf(pos)} `
     const lines = r.lines.map((l) => {
       if (Math.abs(l.score) > MATE) return l
