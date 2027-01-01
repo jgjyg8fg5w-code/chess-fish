@@ -9,7 +9,7 @@ export interface Line {
   pv: string[]
 }
 export interface Result { best: string; lines: Line[]; depth: number }
-export interface SearchOpts { ms: number; multipv?: number; elo?: number }
+export interface SearchOpts { ms: number; multipv?: number; elo?: number; /** Search only these moves. */ only?: string[] }
 export interface Transport { post(cmd: string): void; listen(cb: (line: string) => void): void }
 
 export const ALL_MOVES = 250
@@ -48,7 +48,7 @@ export class Engine {
     return run
   }
 
-  private run(pos: Pos, { ms, multipv = 1, elo }: SearchOpts, signal?: AbortSignal): Promise<Result> {
+  private run(pos: Pos, { ms, multipv = 1, elo, only }: SearchOpts, signal?: AbortSignal): Promise<Result> {
     if (signal?.aborted) return Promise.reject(new Aborted())
     return new Promise((ok, fail) => {
       const blocks: Info[][] = []
@@ -72,7 +72,9 @@ export class Engine {
       this.t.post(`setoption name UCI_LimitStrength value ${elo ? 'true' : 'false'}`)
       if (elo) this.t.post(`setoption name UCI_Elo value ${elo}`)
       this.t.post(`position startpos${pos.moves.length ? ' moves ' + pos.moves.join(' ') : ''}`)
-      this.t.post(this.nodesPerMs ? `go nodes ${Math.round(ms * this.nodesPerMs)}` : `go movetime ${Math.round(ms)}`)
+      const limit = this.nodesPerMs ? `nodes ${Math.round(ms * this.nodesPerMs)}` : `movetime ${Math.round(ms)}`
+      // `searchmoves` swallows the rest of the command, so it goes last.
+      this.t.post(`go ${limit}${only ? ' searchmoves ' + only.join(' ') : ''}`)
     })
   }
 }

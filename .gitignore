@@ -6,3 +6,6 @@ ios/web
 ios/*.xcodeproj
 ios/Info.plist
 *.ipa
+arena/.cache
+arena/lab
+.claude

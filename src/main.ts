@@ -2,6 +2,7 @@ import '@fontsource-variable/schibsted-grotesk'
 import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
 import './ui/style.css'
+import { botById } from './bots'
 import { browserEngine } from './engine'
 import { Game, type Saved, type Setup } from './game'
 import { Maia } from './maia'
@@ -33,11 +34,14 @@ function start(setup: Setup, moves: string[] = []) {
   close()
   let game: Game
   try {
-    game = new Game(setup, engine, (f, r) => maia.policy(f, r), moves)
+    game = new Game(setup, engine, (f, r) => maia.policy(f, r), moves, undefined, undefined,
+      { human: () => (maia.ready ? (f, r) => maia.policy(f, r) : undefined) })
   } catch {
     localStorage.removeItem('game') // unreadable save
     return home()
   }
+  // Bots that study people borrow Maia quietly, if it's already here. They cope without it.
+  if ([setup.w, setup.b].some((p) => p.bot && botById(p.bot)?.studiesPeople)) maia.load(false).catch(() => {})
   close = tableScreen(root, game, {
     leave: home,
     rematch: () => start(setup),

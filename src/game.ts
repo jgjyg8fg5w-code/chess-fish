@@ -11,6 +11,8 @@ export const SPEEDS = { Slow: 2400, Normal: 1100, Fast: 250 } as const
 export type Speed = keyof typeof SPEEDS
 
 type Policy = Ctx['policy']
+/** `human` gives Maia's view to other bots, when Maia happens to be loaded. */
+export interface Extras { human?: () => Ctx['human'] }
 
 export class Game {
   pos: Pos
@@ -29,12 +31,14 @@ export class Game {
   private ac = new AbortController()
   private mem: Record<Color, Ctx['mem']> = { w: {}, b: {} }
   private prep: Promise<void> | null = null
+  private seed: number
 
   constructor(readonly setup: Setup, private engine: Engine, private policy: Policy, moves: string[] = [],
-    private rng: () => number = Math.random, private sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
+    private rng: () => number = Math.random, private sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), private extras: Extras = {}) {
     this.pos = { moves: [...moves] }
     this.chess = board(this.pos)
     this.result = outcome(this.chess)
+    this.seed = Math.floor(rng() * 1e9)
   }
 
   get watching() { return !!(this.setup.w.bot && this.setup.b.bot) }
@@ -47,9 +51,9 @@ export class Game {
     const search: Ctx['search'] = (p, o) => this.engine.search(p, { ...o, ms: o.ms * scale }, signal)
     const { level } = this.setup[c]
     return {
-      pos: this.pos, mem: this.mem[c], rng: this.rng, policy: this.policy,
+      pos: this.pos, mem: this.mem[c], rng: this.rng, policy: this.policy, human: this.extras.human?.(),
       strength: this.setup[c].strength, rating: this.setup[c].rating,
-      search: this.bot(c)?.option === 'level' ? weaken(search, level ?? 1, this.rng) : search,
+      search: this.bot(c)?.option === 'level' ? weaken(search, level ?? 1, c, this.seed) : search,
     }
   }
 

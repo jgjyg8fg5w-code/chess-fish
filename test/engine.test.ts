@@ -53,3 +53,9 @@ test('covers every move wherever the search is cut off', async () => {
     expect(lines.length).toBe(33)
   }
 })
+
+test('can look at just a few moves', async () => {
+  const only = ['d2d3', 'a2a3']
+  const { lines } = await nodeEngine().search(pos, { ms: 300, multipv: 2, only })
+  expect(lines.map((l) => l.uci).sort()).toEqual([...only].sort())
+})
